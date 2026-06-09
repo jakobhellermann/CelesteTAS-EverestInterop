@@ -1,6 +1,4 @@
-# NineSolsTAS
-
-## TAS tools for Nine Sols based on CelesteTAS
+# CelesteTAS for Silksong
 
 ## Documentation
 
@@ -21,13 +19,14 @@ e.g. `123,R,J` (For `123` frames, hold `Right` and `Jump`)
 - `D` = Down
 - `J` = Jump 
 - `X` = Dash
-- `E` = Interact
 - `A` = Attack
-- `S` = Shoot
-- `K` = Parry
-- `T` = Talisman
-- `N` = Nymph
-- `H` = Heal
+- `F` = Tool
+- `S` = Harpoon
+- `B` = Bind
+- `T` = Taunt
+- `I` = Inventory
+- `O` = Confirm
+- `E` = Pause
 - `P` = Custom Button Press Modifier (used to press inputs added by mods after binding them using the [Set command](Docs/Commands.md#set), e.g. `15,R,X,PA` after binding A to a custom input)
 
 ## Controls
