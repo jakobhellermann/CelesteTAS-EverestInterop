@@ -157,16 +157,12 @@ internal static class TasTracer {
     private static readonly List<(string Label, Func<object?> Get)> dynamicProbes = [];
 
     internal static void AddTraceVar(string path) {
-        var tokens = path.Split('.');
+        var (root, members) = ResolveTraceRoot(path.Split('.'));
         dynamicProbes.Add((path, () => {
             try {
-                if (!TraceRoots.TryGetValue(tokens[0], out var root)) {
-                    return $"<no root '{tokens[0]}'>";
-                }
-
-                object? current = root();
-                for (var i = 1; i < tokens.Length && current != null; i++) {
-                    current = GetMember(current, tokens[i]);
+                var current = root();
+                for (var i = 0; i < members.Length && current != null; i++) {
+                    current = GetMember(current, members[i]);
                 }
 
                 return current is null or bool or int or long or float or double or string or Enum ? current : current.ToString();
@@ -175,6 +171,60 @@ internal static class TasTracer {
             }
         }));
         Log.Info($"TraceVar: probing '{path}'");
+    }
+
+    // a TraceRoots entry, or a type's static member (`UnityEngine.Time.timeScale`, `TimeManager._timeControlInstances`)
+    private static (Func<object?> Root, string[] Members) ResolveTraceRoot(string[] tokens) {
+        if (TraceRoots.TryGetValue(tokens[0], out var root)) {
+            return (root, tokens[1..]);
+        }
+
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+        for (var typeEnd = tokens.Length - 1; typeEnd >= 1; typeEnd--) {
+            if (AccessTools.TypeByName(string.Join(".", tokens[..typeEnd])) is not { } type) {
+                continue;
+            }
+
+            var name = tokens[typeEnd];
+            Func<object?> get = type.GetField(name, flags) is { } field ? () => field.GetValue(null)
+                : type.GetProperty(name, flags) is { } prop ? () => prop.GetValue(null)
+                : throw new ArgumentException($"TraceVar: {type.FullName} has no static member '{name}'");
+            return (get, tokens[(typeEnd + 1)..]);
+        }
+
+        throw new ArgumentException($"TraceVar: '{string.Join(".", tokens)}' starts with neither a trace root nor a type");
+    }
+
+    private static Harmony? traceCallHarmony;
+
+    internal static void AddTraceCall(string typeName, string methodName) {
+        var type = AccessTools.TypeByName(typeName) ?? throw new ArgumentException($"TraceCall: no type '{typeName}'");
+        var overloads = AccessTools.GetDeclaredMethods(type).Where(method => method.Name == methodName).ToList();
+        // Harmony can't patch an open generic method
+        var methods = overloads.Where(method => !method.ContainsGenericParameters).ToList();
+        if (methods.Count == 0) {
+            throw new ArgumentException($"TraceCall: {type.FullName} has no non-generic method '{methodName}'");
+        }
+
+        traceCallHarmony ??= new Harmony("TasTools.Tracer.TraceCall");
+        var prefix = new HarmonyMethod(AccessTools.Method(typeof(TasTracer), nameof(TraceCallPrefix)));
+        foreach (var method in methods) {
+            traceCallHarmony.Patch(method, prefix: prefix);
+        }
+        Log.Info($"TraceCall: hooked {methods.Count} overload(s) of {type.FullName}.{methodName}, skipped {overloads.Count - methods.Count} generic");
+    }
+
+    private static void TraceCallPrefix(object? __instance, MethodBase __originalMethod, object[] __args) {
+        AddFrameHistory([
+            $"{__originalMethod.DeclaringType?.Name}.{__originalMethod.Name}{(__instance != null ? " on " : "")}{__instance}",
+            ..__args,
+        ]);
+    }
+
+    [Unload]
+    private static void RemoveTraceCalls() {
+        traceCallHarmony?.UnpatchSelf();
+        traceCallHarmony = null;
     }
 
     private static object? GetMember(object obj, string name) {
@@ -203,6 +253,7 @@ internal static class TasTracer {
         segmentStart = -1;
         loadingEvents.Clear();
         dynamicProbes.Clear();
+        RemoveTraceCalls();
         trace.Trace.Clear();
         trace.Checksum = Manager.Controller.Checksum;
         trace.FilePath = Manager.Controller.FilePath.Replace(@"\", "/");
@@ -223,6 +274,8 @@ internal static class TasTracer {
 
     [DisableRun]
     private static void EndTrace() {
+        RemoveTraceCalls();
+
         if (loadingEvents.Count > 0) {
             TraceEvent("UnflushedLoadWindow", loadingEvents.ToList());
             loadingEvents.Clear();
