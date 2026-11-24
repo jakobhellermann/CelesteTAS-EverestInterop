@@ -425,12 +425,13 @@ internal static class CoroutineTrackerPatch {
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(MonoBehaviour), nameof(MonoBehaviour.StopCoroutine), typeof(IEnumerator))]
-    private static void StopCoroutineByEnumerator(ref IEnumerator routine) {
+    private static void StopCoroutineByEnumerator(MonoBehaviour __instance, ref IEnumerator routine) {
         // Callers stop by the enumerator they started, but Unity runs our wrapper
         if (routine != null && routine is not TrackedRoutine && CoroutineTracker.FindByInner(routine) is { } wrapper) {
             routine = wrapper;
         }
-        if (routine is TrackedRoutine tracked) {
+        // Unity ignores an enumerator stopped on another MonoBehaviour than the one that started it
+        if (routine is TrackedRoutine tracked && tracked.Owner == __instance) {
             tracked.ForceFinish();
         }
     }
