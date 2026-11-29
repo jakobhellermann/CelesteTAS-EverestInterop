@@ -121,7 +121,24 @@ public static class TargetQuery {
     public static bool PreventCodeExecution => false;
 
     private static Dictionary<string, HashSet<Type>>? allTypes;
-    internal static Dictionary<string, HashSet<Type>> AllTypes => allTypes ??= CollectAllTypes();
+    private static Assembly[] allTypesAssemblies = [];
+
+    internal static Dictionary<string, HashSet<Type>> AllTypes {
+        get {
+            RefreshTypesAfterReload();
+            return allTypes!;
+        }
+    }
+
+    // a hot reload swaps a plugin's instance to a new assembly, while the caches still hold the old one's types
+    private static void RefreshTypesAfterReload() {
+        var assemblies = ModUtils.GetAssemblies();
+        if (allTypes != null && assemblies.SequenceEqual(allTypesAssemblies)) return;
+
+        allTypesAssemblies = assemblies;
+        allTypes = CollectAllTypes();
+        BaseTypeCache.Clear();
+    }
     internal static readonly Dictionary<string, (HashSet<Type> Types, string[] MemberArgs)> BaseTypeCache = new();
 
     internal static readonly Handler[] Handlers = [
@@ -213,7 +230,7 @@ public static class TargetQuery {
         MemberAccessError? error = null;
 
         foreach (var baseType in baseTypes) {
-            object[] instances = ResolveTypeInstances(baseType);
+            object[] instances = ResolveTypeInstances(baseType, memberArgs);
             foreach (object instance in instances) {
                 if (instance is Type && memberArgs.Length == 0) {
                     error = MemberAccessError.Aggregate(error, new MemberAccessError.NoMembers());
@@ -259,7 +276,7 @@ public static class TargetQuery {
         var targetValueCache = new Dictionary<Type, object?>();
 
         foreach (var baseType in baseTypes) {
-            object[] instances = ResolveTypeInstances(baseType);
+            object[] instances = ResolveTypeInstances(baseType, memberArgs);
             foreach (object instance in instances) {
                 var memberResult = PrepareMemberValue(instance, memberArgs[..^1]);
                 if (memberResult.Failure) {
@@ -323,7 +340,7 @@ public static class TargetQuery {
         var targetValueCache = new Dictionary<Type[], object?[]>();
 
         foreach (var baseType in baseTypes) {
-            object[] instances = ResolveTypeInstances(baseType);
+            object[] instances = ResolveTypeInstances(baseType, memberArgs);
             foreach (object instance in instances) {
                 var memberResult = PrepareMemberValue(instance, memberArgs[..^1]);
                 if (memberResult.Failure) {
@@ -843,6 +860,7 @@ public static class TargetQuery {
         }
 
         string fullQueryArgs = string.Join('.', queryArgs);
+        RefreshTypesAfterReload();
         if (BaseTypeCache.TryGetValue(fullQueryArgs, out var cache)) {
             memberArgs = cache.MemberArgs;
             return cache.Types;
@@ -865,6 +883,7 @@ public static class TargetQuery {
     internal static HashSet<Type> ParseGenericBaseTypes(string[] queryArgs, out string[] memberArgs) {
         string fullQueryArgs = string.Join('.', queryArgs);
 
+        RefreshTypesAfterReload();
         if (BaseTypeCache.TryGetValue(fullQueryArgs, out var cache)) {
             memberArgs = cache.MemberArgs;
             return cache.Types;
@@ -898,6 +917,20 @@ public static class TargetQuery {
 
     /// Resolves a type into all applicable instances of it
     /// Returns null for types which are always in a static context
+    public static object[] ResolveTypeInstances(Type type, string[] memberArgs) {
+        // a static member needs no instance, e.g. ScenePreloader._pendingOperations while no ScenePreloader exists
+        if (memberArgs.Length > 0 && IsStaticMember(type, memberArgs[0])) {
+            return [type];
+        }
+
+        return ResolveTypeInstances(type);
+    }
+
+    private static bool IsStaticMember(Type type, string name) {
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        return type.GetField(name, flags) != null || type.GetProperty(name, flags) != null;
+    }
+
     public static object[] ResolveTypeInstances(Type type) {
         if (Handlers.FirstOrDefault(h => h.CanResolveInstances(type)) is { } handler) {
             return handler.ResolveInstances(type);

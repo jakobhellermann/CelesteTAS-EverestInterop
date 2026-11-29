@@ -12,7 +12,9 @@ internal static class ModUtils {
 
     private static readonly Assembly VanillaAssembly = typeof(HeroController).Assembly;
 
-    public static Type[] GetTypes() {
+    public static Type[] GetTypes() => GetAssemblies().SelectMany(x => x.GetTypes()).ToArray();
+
+    public static Assembly[] GetAssemblies() {
         return new[] {
             VanillaAssembly,
             typeof(Random).Assembly
@@ -21,7 +23,7 @@ internal static class ModUtils {
                 .Select(pluginInfo => pluginInfo.Instance)
                 .Where(instance => instance != null)
                 .Select(instance => instance.GetType().Assembly)
-        ).Distinct().SelectMany(x => x.GetTypes()).ToArray();
+        ).Distinct().ToArray();
     }
     
     internal static BaseUnityPlugin? GetPlugin(string id, Version? minVersion = null) {
