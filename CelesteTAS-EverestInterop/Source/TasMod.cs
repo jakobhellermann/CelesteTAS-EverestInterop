@@ -26,6 +26,7 @@ public class TasMod : BaseUnityPlugin {
     internal ConfigEntry<TasTracerFilter> ConfigTasTraceFilter = null!;
     internal ConfigEntry<bool> ConfigTasTraceFrameHistory = null!;
     internal ConfigEntry<bool> ConfigTasTraceStackTraces = null!;
+    internal ConfigEntry<bool> ConfigTasTraceLoadingFrames = null!;
 
     internal HitboxModule HitboxModule = null!;
 
@@ -62,6 +63,8 @@ public class TasMod : BaseUnityPlugin {
             // readable straight from the trace. Expensive — capturing a StackTrace per Random draw shifts frame
             // timing enough to desync a full run; use only for short/offline analysis, not a timing-sensitive TAS.
             ConfigTasTraceStackTraces = Config.Bind("Tracer", "Stack Traces", false);
+            ConfigTasTraceLoadingFrames = Config.Bind("Tracer", "Loading Frames", false,
+                "Also trace the frames a load gate holds the TAS on, marked with IsLoading and LoadingFrame.");
             ConfigTasTraceFilter = Config.Bind("Tracer",
                 "Frame History Filter",
                 TasTracerFilter.Random | TasTracerFilter.Positions

@@ -98,7 +98,7 @@ internal static class TasTracer {
     public static readonly TracePauseMode TracePauseMode = TracePauseMode.Reduced;
     private const bool CheckMismatches = true;
 
-    internal const bool TraceLoadingFrames = false;
+    internal static bool TraceLoadingFrames => TasMod.Instance.ConfigTasTraceLoadingFrames.Value;
 
     // Capture the stack trace of each top level call. Expensive.
     internal static bool CaptureCallRootStacks = false;
