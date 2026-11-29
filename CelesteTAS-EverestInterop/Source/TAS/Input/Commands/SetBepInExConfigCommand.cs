@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using StudioCommunication;
@@ -8,7 +10,18 @@ namespace TAS.Input.Commands;
 /// Set a config entry through the plugin's live instance, which after a hot reload is the newest generation
 /// (`Set` resolves the type by name and can hit an older one).
 /// `SetBepInExConfig, io.github.jakobhellermann.seamlesstransitions, Transitions, Skip fade out, true`
+/// The whole config is restored when the run ends, including entries the plugin changed in response.
 public static class SetBepInExConfigCommand {
+    private static readonly Dictionary<ConfigFile, List<(ConfigEntryBase entry, object value)>> originals = new();
+
+    [DisableRun]
+    private static void RestoreConfigs() {
+        foreach ((ConfigEntryBase entry, object value) in originals.Values.SelectMany(entries => entries)) {
+            entry.BoxedValue = value;
+        }
+        originals.Clear();
+    }
+
     [TasCommand("SetBepInExConfig", LegalInFullGame = false)]
     private static void SetBepInExConfig(CommandLine commandLine, int studioLine, string filePath, int fileLine) {
         string[] args = commandLine.Arguments;
@@ -37,6 +50,9 @@ public static class SetBepInExConfigCommand {
         } catch (Exception e) {
             AbortTas($"SetBepInExConfig: '{args[3]}' is not a valid {entry.SettingType.Name} for [{args[1]}] {args[2]}: {e.Message}");
             return;
+        }
+        if (!originals.ContainsKey(config)) {
+            originals[config] = config.Select(pair => (pair.Value, pair.Value.BoxedValue)).ToList();
         }
         entry.BoxedValue = value;
     }
