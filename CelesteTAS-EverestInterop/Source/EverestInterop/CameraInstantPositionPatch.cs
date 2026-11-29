@@ -14,9 +14,10 @@ namespace TAS;
 public static class CameraInstantPositionPatch {
     [HarmonyPrefix]
     [HarmonyPatch(typeof(CameraController), nameof(CameraController.PositionToHero))]
-    private static bool PositionInstantWhileLoading(CameraController __instance, bool forceDirect) {
-        if (!GameInterop.IsLoading()) {
-            return true;
+    private static bool PositionInstantWhileLoading(CameraController __instance, bool forceDirect, bool __runOriginal) {
+        // another mod already replaced PositionToHero
+        if (!__runOriginal || !GameInterop.IsLoading()) {
+            return __runOriginal;
         }
 
         __instance.PositionToHeroInstant(forceDirect);
