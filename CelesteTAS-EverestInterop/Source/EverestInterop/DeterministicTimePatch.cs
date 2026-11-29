@@ -96,7 +96,8 @@ public static class DeterministicTimePatch {
         if (loading) {
             OverwriteTimeScale = 0;
         } else if (wasLoading) {
-            OverwriteTimeScale = null;
+            // a load can end after a frame advance already settled on Paused: keep the pause's freeze then
+            OverwriteTimeScale = Manager.CurrState == Manager.State.Paused ? 0 : null;
         }
         wasLoading = loading;
 
