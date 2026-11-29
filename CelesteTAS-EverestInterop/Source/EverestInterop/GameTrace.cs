@@ -92,10 +92,10 @@ internal static class GameTrace {
         if (GameManager.instance is { } gm) {
             data.Add("GmState", gm.GameState.ToString());
             data.Add("InTransition", gm.IsInSceneTransition);
+            if (gm.cameraCtrl) data.Add("Camera", (Vector2)gm.cameraCtrl.transform.position);
         }
 
         if (TasTracer.ShouldTrace(TasTracerFilter.Random)) data.Add("RandomState", HashToAlphabet(Random.state));
-        // data.Add("CameraPosition", GameInterop.MainCamera is { } cam ? cam.transform.position : null);
 
         // Full-precision hero physics probe for determinism debugging — uncomment to enable. Floats are formatted
         // "R" to bypass the 4-decimal Vector converter, so the differ sees sub-ULP divergence; worldCom exposes
