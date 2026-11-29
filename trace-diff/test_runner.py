@@ -170,6 +170,9 @@ def run_test(name: str, body: str, mode: str, eachvars: dict) -> tuple[bool, str
     segments = {}
     traces: list[tuple[str, str]] = []  # (label, trace path) — reported so nobody has to guess at latest/
     for combo in cases:
+        # per case: the previous case may have ended mid-transition
+        if game_hooks:
+            game_hooks.before_test()
         label = ".".join(combo.values()) or "default"
         resolved = body
         for var, val in combo.items():
@@ -236,8 +239,6 @@ def main() -> None:
         label = mode + ("  xfail" if xfail else "") + "".join(f"  {v}={','.join(vals)}" for v, vals in eachvars.items())
         print(f"▶ {name}  ({label})", flush=True)
 
-        if game_hooks:
-            game_hooks.before_test()
         t0 = time.perf_counter()
         ok, detail, traces = run_test(name, body, mode, eachvars)
         if xfail:
